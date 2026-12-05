@@ -1,0 +1,228 @@
+
+<!DOCTYPE html>
+<html>
+<head>
+    <title>TouristSafe Live Tracking</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+
+    <style>
+        body {
+            font-family: Arial;
+            background: #eef3ff;
+            text-align: center;
+            padding: 25px;
+        }
+
+        .card {
+            background: white;
+            padding: 25px;
+            border-radius: 18px;
+            max-width: 450px;
+            margin: auto;
+        }
+
+        button {
+            padding: 14px 22px;
+            border: none;
+            border-radius: 10px;
+            color: white;
+            font-size: 16px;
+            margin: 10px;
+            cursor: pointer;
+        }
+
+        #start { background: green; }
+        #stop { background: red; }
+        #status { margin: 20px; }
+
+        input {
+            padding: 12px;
+            width: 90%;
+        }
+    </style>
+</head>
+
+<body>
+<div class="card">
+
+    <h1>🛡️ TouristSafe</h1>
+    <h3>Live Location Tracking</h3>
+
+    <input id="session"
+           placeholder="Enter tracking session ID">
+
+    <br><br>
+
+    <button id="start" onclick="startTracking()">
+        Start Tracking
+    </button>
+
+    <button id="stop" onclick="stopTracking()">
+        Stop Tracking
+    </button>
+
+    <p id="status">Tracking is currently off.</p>
+
+    <p id="location"></p>
+
+    <button onclick="copyLink()">
+        Copy Tracking Link
+    </button>
+
+</div>
+
+<script type="module">
+
+import { initializeApp }
+from "https://www.gstatic.com/firebasejs/12.7.0/firebase-app.js";
+
+import {
+    getDatabase, ref, set, remove
+}
+from "https://www.gstatic.com/firebasejs/12.7.0/firebase-database.js";
+
+import {
+    getAuth, signInAnonymously
+}
+from "https://www.gstatic.com/firebasejs/12.7.0/firebase-auth.js";
+
+// REPLACE WITH YOUR FIREBASE CONFIGURATION
+
+const firebaseConfig = {
+    apiKey: "YOUR_API_KEY",
+    authDomain: "YOUR_PROJECT.firebaseapp.com",
+    databaseURL: "YOUR_DATABASE_URL",
+    projectId: "YOUR_PROJECT_ID",
+    appId: "YOUR_APP_ID"
+};
+
+const app = initializeApp(firebaseConfig);
+const db = getDatabase(app);
+const auth = getAuth(app);
+
+let watchId = null;
+let sessionId = "";
+let tracking = false;
+
+async function login() {
+    if (!auth.currentUser) {
+        await signInAnonymously(auth);
+    }
+}
+
+window.startTracking = async function () {
+
+    sessionId = document.getElementById("session").value.trim();
+
+    if (!/^[A-Za-z0-9_-]{20,80}$/.test(sessionId)) {
+        alert("Enter a valid tracking session ID (20-80 characters).");
+        return;
+    }
+
+    if (!navigator.geolocation) {
+        alert("GPS is not supported.");
+        return;
+    }
+
+    try {
+        await login();
+    } catch (error) {
+        alert("Authentication failed: " + error.message);
+        return;
+    }
+
+    tracking = true;
+
+    document.getElementById("status").innerText =
+        "🟢 Live tracking started...";
+
+    watchId = navigator.geolocation.watchPosition(
+
+        async function (position) {
+
+            if (!tracking) return;
+
+            const data = {
+                latitude: position.coords.latitude,
+                longitude: position.coords.longitude,
+                accuracy: position.coords.accuracy,
+                updatedAt: Date.now(),
+                ownerUid: auth.currentUser.uid,
+                active: true
+            };
+
+            try {
+                await set(
+                    ref(db, "tracking/" + sessionId),
+                    data
+                );
+
+                document.getElementById("location").innerText =
+                    "Latitude: " + data.latitude +
+                    "\nLongitude: " + data.longitude;
+
+            } catch (error) {
+                document.getElementById("status").innerText =
+                    "Upload failed: " + error.message;
+            }
+        },
+
+        function (error) {
+            document.getElementById("status").innerText =
+                "GPS error: " + error.message;
+        },
+
+        {
+            enableHighAccuracy: true,
+            maximumAge: 0,
+            timeout: 15000
+        }
+    );
+};
+
+window.stopTracking = async function () {
+
+    tracking = false;
+
+    if (watchId !== null) {
+        navigator.geolocation.clearWatch(watchId);
+        watchId = null;
+    }
+
+    if (sessionId && auth.currentUser) {
+        try {
+            await remove(ref(db, "tracking/" + sessionId));
+        } catch (error) {
+            document.getElementById("status").innerText =
+                "Could not remove session: " + error.message;
+            return;
+        }
+    }
+
+    document.getElementById("status").innerText =
+        "🔴 Live tracking stopped.";
+
+    document.getElementById("location").innerText = "";
+};
+
+window.copyLink = async function () {
+
+    if (!sessionId) {
+        alert("Enter a session ID first.");
+        return;
+    }
+
+    const link = new URL("viewer.html", location.href);
+    link.searchParams.set("id", sessionId);
+
+    try {
+        await navigator.clipboard.writeText(link.href);
+        alert("Tracking link copied!");
+    } catch (error) {
+        alert("Could not copy link: " + link.href);
+    }
+};
+
+</script>
+</body>
+</html>

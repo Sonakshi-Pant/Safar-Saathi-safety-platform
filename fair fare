@@ -1,0 +1,265 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Fair Fare Checker</title>
+
+<style>
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    font-family: Arial, sans-serif;
+    background: #f4f7fb;
+    color: #172033;
+}
+
+.container {
+    max-width: 650px;
+    margin: 40px auto;
+    padding: 20px;
+}
+
+.card {
+    background: white;
+    padding: 25px;
+    border-radius: 18px;
+    box-shadow: 0 8px 25px rgba(0,0,0,0.08);
+}
+
+h1 {
+    margin-top: 0;
+}
+
+label {
+    display: block;
+    font-weight: bold;
+    margin-top: 18px;
+    margin-bottom: 7px;
+}
+
+input, select {
+    width: 100%;
+    padding: 12px;
+    border: 1px solid #ccc;
+    border-radius: 10px;
+    font-size: 16px;
+}
+
+button {
+    width: 100%;
+    padding: 14px;
+    margin-top: 22px;
+    background: #155eef;
+    color: white;
+    border: none;
+    border-radius: 10px;
+    font-size: 16px;
+    cursor: pointer;
+}
+
+button:hover {
+    background: #0e47b5;
+}
+
+.result {
+    display: none;
+    margin-top: 22px;
+    padding: 18px;
+    background: #eef5ff;
+    border-radius: 12px;
+}
+
+.fare {
+    font-size: 28px;
+    font-weight: bold;
+    margin: 10px 0;
+}
+
+.disclaimer {
+    font-size: 12px;
+    color: #666;
+    margin-top: 18px;
+}
+</style>
+</head>
+
+<body>
+
+<div class="container">
+<div class="card">
+
+<h1>🛺 Fair Fare Checker</h1>
+<p>Check whether a taxi or auto fare is reasonable.</p>
+
+<label for="distance">Distance (km)</label>
+<input type="number" id="distance"
+       min="0.1" step="0.1"
+       placeholder="Enter distance">
+
+<label for="vehicle">Vehicle type</label>
+<select id="vehicle">
+    <option value="auto">Auto-rickshaw</option>
+    <option value="taxi">Standard taxi</option>
+    <option value="premium">Premium taxi</option>
+</select>
+
+<label for="quote">Driver's quoted fare (₹)</label>
+<input type="number" id="quote"
+       min="0" step="1"
+       placeholder="Enter quoted fare (optional)">
+
+<button onclick="checkFare()">Check Fair Fare</button>
+
+<div class="result" id="result">
+    <h3 id="status"></h3>
+    <div class="fare" id="fareRange"></div>
+    <p id="comparison"></p>
+    <p id="advice"></p>
+</div>
+
+<p class="disclaimer">
+Demo fare estimates only, not official tariffs.
+Actual fares may vary based on city, traffic,
+tolls, route, time and demand.
+</p>
+
+</div>
+</div>
+
+<script>
+
+// Demo rate configuration
+const rates = {
+    auto: {
+        base: 30,
+        perKm: 15,
+        minimum: 40
+    },
+    taxi: {
+        base: 60,
+        perKm: 20,
+        minimum: 80
+    },
+    premium: {
+        base: 100,
+        perKm: 28,
+        minimum: 120
+    }
+};
+
+function checkFare() {
+
+    // Read user inputs
+    const distance = parseFloat(
+        document.getElementById("distance").value
+    );
+
+    const vehicle = document.getElementById("vehicle").value;
+
+    const quoteInput = document.getElementById("quote").value;
+
+    const quote = quoteInput === ""
+        ? null
+        : Number(quoteInput);
+
+    // Validate inputs
+    if (!Number.isFinite(distance) || distance <= 0) {
+        alert("Please enter a valid distance.");
+        return;
+    }
+
+    if (quote !== null && (!Number.isFinite(quote) || quote < 0)) {
+        alert("Please enter a valid quoted fare.");
+        return;
+    }
+
+    // Get selected vehicle rates
+    const rate = rates[vehicle];
+
+    // Calculate central estimated fare
+    const estimatedFare = Math.max(
+        rate.minimum,
+        rate.base + (rate.perKm * distance)
+    );
+
+    // Create estimated range
+    const lowerFare = Math.round(
+        (estimatedFare * 0.85) / 5
+    ) * 5;
+
+    const upperFare = Math.round(
+        (estimatedFare * 1.25) / 5
+    ) * 5;
+
+    // Display fare range
+    document.getElementById("fareRange").innerText =
+        `₹${lowerFare} – ₹${upperFare}`;
+
+    let status = "Estimated reasonable fare range";
+    let comparison = "";
+    let advice = "Confirm the route and fare before starting your journey.";
+
+    // Compare driver quote if supplied
+    if (quote !== null) {
+
+        if (quote > upperFare * 1.5) {
+
+            status = "⚠️ Quote is substantially above the estimate";
+
+            comparison =
+                `The quoted ₹${quote} is approximately ${
+                    Math.round((quote / estimatedFare - 1) * 100)
+                }% above the central estimate.`;
+
+            advice =
+                "Compare another driver or ride service. Check whether tolls or additional charges are included.";
+
+        } else if (quote > upperFare) {
+
+            status = "⚠️ Quote is above the estimated range";
+
+            comparison =
+                `The quoted ₹${quote} is above the demo estimate.`;
+
+            advice =
+                "Consider negotiating or comparing another ride option.";
+
+        } else if (quote < lowerFare) {
+
+            status = "Quote is below the estimated range";
+
+            comparison =
+                `The quoted ₹${quote} is below the demo estimate.`;
+
+            advice =
+                "Confirm the destination, vehicle and extra charges before travelling.";
+
+        } else {
+
+            status = "✅ Quote is within the estimated range";
+
+            comparison =
+                `The quoted ₹${quote} falls within the demo range.`;
+
+            advice =
+                "Confirm the route and any extra charges before the ride.";
+        }
+    }
+
+    // Update result UI
+    document.getElementById("status").innerText = status;
+    document.getElementById("comparison").innerText = comparison;
+    document.getElementById("advice").innerText = advice;
+
+    document.getElementById("result").style.display = "block";
+}
+
+</script>
+
+</body>
+</html>

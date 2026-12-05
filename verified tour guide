@@ -1,0 +1,370 @@
+
+<!DOCTYPE html>
+<html>
+<head>
+    <title>TouristSafe - Admin Dashboard</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background: #eef3f8;
+            margin: 0;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 850px;
+            margin: auto;
+        }
+
+        h1 {
+            color: #12345a;
+            text-align: center;
+        }
+
+        .card {
+            background: white;
+            padding: 20px;
+            border-radius: 14px;
+            margin: 15px 0;
+            box-shadow: 0 3px 10px #ddd;
+        }
+
+        input {
+            width: 100%;
+            padding: 12px;
+            margin: 8px 0;
+            box-sizing: border-box;
+            border: 1px solid #ccc;
+            border-radius: 8px;
+        }
+
+        button {
+            padding: 11px 16px;
+            border: none;
+            border-radius: 7px;
+            color: white;
+            cursor: pointer;
+            margin: 5px;
+        }
+
+        .login { background: #1769aa; }
+        .approve { background: green; }
+        .reject { background: red; }
+        .logout { background: #444; }
+
+        .verified {
+            color: green;
+            font-weight: bold;
+        }
+
+        .pending {
+            color: orange;
+            font-weight: bold;
+        }
+
+        .rejected {
+            color: red;
+            font-weight: bold;
+        }
+
+        .document {
+            background: #e8f1ff;
+            color: #12345a;
+        }
+
+        #dashboard {
+            display: none;
+        }
+
+        iframe {
+            width: 100%;
+            height: 350px;
+            border: 0;
+        }
+    </style>
+</head>
+
+<body>
+
+<div class="container">
+
+    <h1>🛡️ TouristSafe</h1>
+    <h2>Admin Verification Dashboard</h2>
+
+    <div class="card" id="loginBox">
+
+        <h3>Administrator Login</h3>
+
+        <input type="email" id="email"
+               placeholder="Admin email">
+
+        <input type="password" id="password"
+               placeholder="Password">
+
+        <button class="login" onclick="adminLogin()">
+            Login
+        </button>
+
+        <p id="loginMessage"></p>
+
+    </div>
+
+    <div id="dashboard">
+
+        <div class="card">
+            <h3>Welcome, Administrator!</h3>
+            <p>Review tour guide applications below.</p>
+
+            <button class="logout" onclick="logout()">
+                Logout
+            </button>
+        </div>
+
+        <div id="applications">
+            Loading applications...
+        </div>
+
+    </div>
+
+</div>
+
+<script type="module">
+
+import { initializeApp }
+from "https://www.gstatic.com/firebasejs/12.7.0/firebase-app.js";
+
+import {
+    getAuth,
+    signInWithEmailAndPassword,
+    onAuthStateChanged,
+    signOut
+}
+from "https://www.gstatic.com/firebasejs/12.7.0/firebase-auth.js";
+
+import {
+    getDatabase,
+    ref,
+    onValue,
+    update
+}
+from "https://www.gstatic.com/firebasejs/12.7.0/firebase-database.js";
+
+import {
+    getStorage,
+    ref as storageRef,
+    getBlob
+}
+from "https://www.gstatic.com/firebasejs/12.7.0/firebase-storage.js";
+
+// ADD YOUR FIREBASE CONFIGURATION
+
+const firebaseConfig = {
+    apiKey: "YOUR_API_KEY",
+    authDomain: "YOUR_PROJECT.firebaseapp.com",
+    databaseURL: "YOUR_DATABASE_URL",
+    projectId: "YOUR_PROJECT_ID",
+    storageBucket: "YOUR_STORAGE_BUCKET",
+    appId: "YOUR_APP_ID"
+};
+
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = getDatabase(app);
+const storage = getStorage(app);
+
+let unsubscribe = null;
+
+window.adminLogin = async function() {
+
+    const email = document.getElementById("email").value;
+    const password = document.getElementById("password").value;
+
+    try {
+        await signInWithEmailAndPassword(auth, email, password);
+    } catch(error) {
+        document.getElementById("loginMessage").innerText =
+            "Login failed: " + error.message;
+    }
+};
+
+onAuthStateChanged(auth, async user => {
+
+    if (unsubscribe) {
+        unsubscribe();
+        unsubscribe = null;
+    }
+
+    if (!user) {
+        document.getElementById("loginBox").style.display = "block";
+        document.getElementById("dashboard").style.display = "none";
+        return;
+    }
+
+    try {
+
+        const token = await user.getIdTokenResult(true);
+
+        if (token.claims.admin !== true) {
+            throw new Error("Administrator access required.");
+        }
+
+        document.getElementById("loginBox").style.display = "none";
+        document.getElementById("dashboard").style.display = "block";
+
+        loadApplications();
+
+    } catch(error) {
+
+        document.getElementById("loginMessage").innerText =
+            error.message;
+
+        await signOut(auth);
+    }
+
+});
+
+function loadApplications() {
+
+    const applicationsRef = ref(db, "applications");
+
+    unsubscribe = onValue(applicationsRef, snapshot => {
+
+        const applications = snapshot.val() || {};
+        const container = document.getElementById("applications");
+
+        container.innerHTML = "";
+
+        const entries = Object.entries(applications);
+
+        if (entries.length === 0) {
+            container.innerHTML =
+                "<div class='card'>No applications found.</div>";
+            return;
+        }
+
+        entries.forEach(([uid, application]) => {
+
+            const details = application.details || {};
+            const review = application.review || {};
+            const status = review.status || "Pending";
+
+            const card = document.createElement("div");
+            card.className = "card";
+
+            const title = document.createElement("h3");
+            title.textContent = details.name || "Unnamed guide";
+
+            const info = document.createElement("p");
+            info.textContent =
+                "City: " + (details.city || "Not provided") +
+                " | Experience: " +
+                (details.experience ?? "Not provided") + " years";
+
+            const phone = document.createElement("p");
+            phone.textContent = "Phone: " +
+                (details.phone || "Not provided");
+
+            const licence = document.createElement("p");
+            licence.textContent = "Licence ID: " +
+                (details.license || "Not provided");
+
+            const statusText = document.createElement("p");
+            statusText.textContent = "Status: " + status;
+            statusText.className =
+                status === "Verified" ? "verified" :
+                status === "Rejected" ? "rejected" : "pending";
+
+            card.append(title, info, phone, licence, statusText);
+
+            if (details.documentPath) {
+                const docButton = document.createElement("button");
+                docButton.className = "document";
+                docButton.textContent = "View Document";
+
+                docButton.onclick = () =>
+                    viewDocument(details.documentPath);
+
+                card.appendChild(docButton);
+            }
+
+            if (status === "Pending" || status === "Verified") {
+
+                const approveButton = document.createElement("button");
+                approveButton.className = "approve";
+                approveButton.textContent =
+                    status === "Verified" ? "Re-approve" : "Approve";
+
+                approveButton.onclick = () =>
+                    reviewApplication(uid, "Verified");
+
+                const rejectButton = document.createElement("button");
+                rejectButton.className = "reject";
+                rejectButton.textContent = "Reject / Revoke";
+
+                rejectButton.onclick = () =>
+                    reviewApplication(uid, "Rejected");
+
+                card.append(approveButton, rejectButton);
+            }
+
+            container.appendChild(card);
+
+        });
+
+    }, error => {
+        document.getElementById("applications").textContent =
+            "Could not load applications: " + error.message;
+    });
+}
+
+window.reviewApplication = async function(uid, decision) {
+
+    if (!confirm("Are you sure you want to mark this guide as " +
+        decision + "?")) return;
+
+    try {
+
+        await update(ref(db, "applications/" + uid + "/review"), {
+            status: decision,
+            reviewedAt: Date.now(),
+            reviewedBy: auth.currentUser.uid
+        });
+
+        alert("Application updated successfully!");
+
+    } catch(error) {
+        alert("Update failed: " + error.message);
+    }
+};
+
+window.viewDocument = async function(path) {
+
+    try {
+
+        const blob = await getBlob(storageRef(storage, path));
+        const url = URL.createObjectURL(blob);
+
+        const link = document.createElement("a");
+        link.href = url;
+        link.target = "_blank";
+        link.rel = "noopener";
+        link.click();
+
+        setTimeout(() => URL.revokeObjectURL(url), 60000);
+
+    } catch(error) {
+        alert("Unable to open document: " + error.message);
+    }
+};
+
+window.logout = async function() {
+    if (unsubscribe) unsubscribe();
+    await signOut(auth);
+};
+
+</script>
+
+</body>
+</html>
